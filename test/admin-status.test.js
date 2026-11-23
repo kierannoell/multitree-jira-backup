@@ -45,7 +45,7 @@ test('diagnostics exclude hierarchy content, errors and identities', () => {
   const report=JSON.stringify(diagnostics({items,environment:'PRODUCTION',moduleKey:'mcms-tree-manager',libraryCount:3,userAgent:'UA',today}));
   assert.ok(!report.includes('Secret Tree Name'));
   assert.ok(!report.includes('abc-123'));
-  assert.match(report,/"version":"0.7.2"/);
+  assert.match(report,/"version":"0.7.3"/);
   assert.match(report,/"savedTreeCount":3/);
 });
 test('change guide separates admin tasks from developer tasks', () => {

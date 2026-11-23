@@ -1,11 +1,11 @@
-# MultiTree v0.7.2 acceptance checklist
+# MultiTree v0.7.3 acceptance checklist
 
 Run on the sandbox first (adelaideuni-sandbox.atlassian.net), then repeat the starred (★) items on the university's production site. Tick each item only after doing it in Jira. Record who ran it and when.
 
 Tester: ____________  Site: ____________  Date: ____________
 
 ## Installation
-- [ ] ★ Status & maintenance shows **MultiTree 0.7.2 · runtime nodejs24.x**; tree library is **Up to date**.
+- [ ] ★ Status & maintenance shows **MultiTree 0.7.3 · runtime nodejs24.x**; tree library is **Up to date**.
 - [ ] ★ The field's context configuration saves a hierarchy, and **Version history** lists the save.
 - [ ] ★ Existing work items with the field still display their paths and are editable.
 
@@ -31,6 +31,12 @@ Tester: ____________  Site: ____________  Date: ____________
 - [ ] ★ Version history shows who and when for each save. Load an older version into the draft, save: options added later appear under Removed options and existing issue values still display.
 - [ ] ★ Tree Manager: edit and save a template twice; its version history shows both versions and restore works.
 - [ ] Removing a path that is in use is refused ("cannot be removed or moved").
+
+## Safeguards (0.7.3)
+- [ ] ★ MultiTree Manager opens on **Home**; **Download backup** saves a .json file and "Last backup" updates.
+- [ ] ★ In a field's configuration, **Restore from a backup file** loads that field's copy into the draft; nothing changes until Save hierarchy.
+- [ ] ★ Removing an option and saving shows "This save hides N options…"; **Go back and review** saves nothing.
+- [ ] ★ **Help** tab: searching "missing" finds "The field will not load or edit".
 
 ## Permissions
 - [ ] ★ A non-admin user cannot open Tree Manager data, save a field tree or read history (error "Jira administrator access required").

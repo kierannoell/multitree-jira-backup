@@ -19,7 +19,7 @@ webpack(config,async(error,stats)=>{
   if(typeof suggestions.handler!=='function')throw new Error('Missing search suggestions handler.');
   const empty=await suggestions.handler({fieldId:'not-a-field',searchAlias:'Tier1',query:''});
   if(!Array.isArray(empty) || empty.length)throw new Error('Suggestions must return [] for an invalid field.');
-  for(const key of ['loadFieldTree','saveFieldTree','currentLabels','getTree']){
+  for(const key of ['loadFieldTree','saveFieldTree','currentLabels','getTree','backupAll','backupStatus']){
    try{await handler({call:{functionKey:key,payload:{}},context:{extension:{}}});throw new Error(`Expected ${key} to refuse without context.`);}
    catch(e){if(/Expected /.test(e.message))throw e;}
   }

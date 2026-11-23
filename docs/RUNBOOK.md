@@ -13,6 +13,10 @@ For the person who looks after MultiTree after handover. Jira administrators nee
 | Health | Jira settings → Apps → MultiTree Manager → **Status & maintenance** |
 | Logs | developer console → MultiTree → Logs |
 
+## Backups (v0.7.3+)
+
+MultiTree Manager → **Home** → **Download backup** saves every field hierarchy and template as one JSON file. Do it monthly and before big changes, and keep the file with the team documentation. To restore one field: its context configuration → **Restore from a backup file** → review → **Save hierarchy**. A backup does **not** contain values on work items; those stay in Jira.
+
 ## Routine
 
 **Monthly (Renovate).** Renovate opens grouped pull requests on the first of the month, only for releases at least 14 days old. Major updates wait on the dependency dashboard for approval. For each PR: let CI pass → merge → deploy to development → spot-check (open an issue, save a selection, run one JQL query) → deploy to production. Nothing merges or deploys automatically.

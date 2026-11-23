@@ -68,6 +68,7 @@ Quote the field-plus-alias name. (The double dot is because the test field's nam
 
 ## Version history
 
+- **0.7.3** — safeguards and support centre: MultiTree Manager opens on a **Home** page (app health, integrity, last backup); **Download backup** of every hierarchy and template (JSON); **Restore from a backup file** in each field's configuration; a **safe-save guard** that lists any options a save would hide and asks for confirmation; a searchable **Help** tab with troubleshooting guides and contacts. No new permissions; storage format unchanged.
 - **0.7.2** — fix: the field value is now saved from the Create and transition dialogs (the editor submits as selections change there; on the work item page it still waits for ✓).
 - **0.7.1** — renamed to MultiTree: admin page is now **MultiTree Manager**; in-app text, diagnostics and docs say MultiTree. Internal keys (`mcms-*` storage keys, `mcms-tree-manager` module key) are unchanged so existing data and links keep working.
 - **0.7.0** — KVS field storage (1,500 options), guarded saves, JQL suggestions, current labels in issue view, save history + restore, nodejs24.x, picker search hints, integrity scan, CI, Renovate, install/runbook/acceptance docs.

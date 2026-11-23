@@ -186,3 +186,10 @@ export function restoreVersion(old, current) {
   settle(draft.tree,false);
   return prepareConfig(draft,cur);
 }
+
+// Safe-save guard: active options in `before` that `after` would hide from new selections.
+export function hiddenByChange(before, after) {
+  const active = c => new Map(activePaths(prepareConfig(c)).map(p => [p.map(n => n.id).join('/'), p.map(n => n.label).join(' → ')]));
+  const was = active(before), now = active(after);
+  return [...was].filter(([key]) => !now.has(key)).map(([key, label]) => ({ key, label }));
+}

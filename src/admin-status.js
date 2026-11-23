@@ -1,6 +1,6 @@
 // Evidence-based status for the MultiTree administration dashboard.
 // Rule: never report "ok" unless this session holds evidence for it.
-export const APP_VERSION = '0.7.2';
+export const APP_VERSION = '0.7.3';
 export const RUNTIME = 'nodejs24.x';
 // Node.js 24 upstream end of life. Forge retires runtimes around upstream EOL.
 export const RUNTIME_EOL = '2028-04-30';
@@ -19,7 +19,7 @@ export function runtimeStatus(today, eol = RUNTIME_EOL, runtime = RUNTIME) {
 
 // evidence: { library: {state:'unchecked'|'ok'|'failed', at?, error?, count?}, dirty, environment, preview, busy, today }
 export function dashboardItems(evidence) {
-  const { library = { state: 'unchecked' }, integrity = { state: 'unchecked' }, dirty = false, environment, preview = false, busy = false, today = new Date().toISOString() } = evidence;
+  const { library = { state: 'unchecked' }, integrity = { state: 'unchecked' }, backup = { state: 'unchecked' }, dirty = false, environment, preview = false, busy = false, today = new Date().toISOString() } = evidence;
   const items = [];
   if (library.state === 'ok') items.push({ key: 'library', title: 'Tree library and admin permission', status: STATUS.OK,
     detail: `Loaded ${library.count ?? 0} saved ${library.count === 1 ? 'tree' : 'trees'} at ${library.at}. Storage and the Jira administrator check responded.`, audience: 'admin' });
@@ -35,6 +35,15 @@ export function dashboardItems(evidence) {
   } else if (integrity.state === 'failed') items.push({ key: 'integrity', title: 'Integrity scan', status: STATUS.ACTION, audience: 'admin',
     detail: `The scan did not complete: ${integrity.error || 'unknown error'}. Try again; if it keeps failing, contact the app maintainer.` });
   else items.push({ key: 'integrity', title: 'Integrity scan', status: STATUS.UNCHECKED, audience: 'admin', detail: 'Not run in this session. Select Run integrity scan.' });
+
+  // Backup evidence: the last downloaded backup recorded by the app (see src/backup.js).
+  if (backup.state === 'ok' && backup.at) {
+    const age = daysBetween(backup.at, today);
+    items.push(age > 90
+      ? { key: 'backup', title: 'Hierarchy backup', status: STATUS.REVIEW, audience: 'admin', detail: `Last backup ${age} days ago. Download a new backup from Home.` }
+      : { key: 'backup', title: 'Hierarchy backup', status: STATUS.OK, audience: 'admin', detail: `Last backup ${age === 0 ? 'today' : age + ' days ago'} (${backup.fields} field contexts, ${backup.templates} templates).` });
+  } else if (backup.state === 'none') items.push({ key: 'backup', title: 'Hierarchy backup', status: STATUS.REVIEW, audience: 'admin', detail: 'No backup has been downloaded yet. Download one from Home.' });
+  else items.push({ key: 'backup', title: 'Hierarchy backup', status: STATUS.UNCHECKED, audience: 'admin', detail: 'Backup status not loaded in this session.' });
 
   items.push(dirty
     ? { key: 'draft', title: 'Unsaved changes', status: STATUS.REVIEW, detail: 'This page has unsaved edits. Save or discard them before leaving.', audience: 'admin' }
@@ -68,6 +77,7 @@ export const CHANGE_GUIDE = [
   ['Import or export a CSV hierarchy', false, 'Tree Manager or the field’s context configuration'],
   ['Copy a saved tree into a field', false, 'Field context configuration → Start from a saved tree'],
   ['Add the field to a project or screen', false, 'Jira settings → Fields (standard Jira admin)'],
+  ['Download a backup or restore a field from one', false, 'MultiTree Manager → Home; field context configuration → Restore from backup file'],
   ['Fix an integrity-scan finding (relink, restore a version)', false, 'Field context configuration → Save hierarchy or Version history'],
   ['Change how the app works (code)', true, 'Developer: change source, test, forge deploy'],
   ['Update dependencies or Forge runtime', true, 'Developer: update, test, forge deploy'],

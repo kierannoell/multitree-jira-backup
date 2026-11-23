@@ -1,5 +1,8 @@
 let view, invoke, router;
-import { restoreVersion, defaultConfig, prepareConfig, mergeCsv, exportCsv, templateCsv, addOption, setOptionActive, activePaths, reorderOption, moveOption, MAX_CSV_BYTES, MAX_CSV_ROWS, MAX_NODES, MAX_STORED_BYTES } from '../src/config.js';
+import { GUIDES, ESCALATION, searchGuides } from '../src/help-content.js';
+import { validateBackup, findFieldInBackup } from '../src/backup.js';
+import { expandTree } from '../src/storage.js';
+import { hiddenByChange, restoreVersion, defaultConfig, prepareConfig, mergeCsv, exportCsv, templateCsv, addOption, setOptionActive, activePaths, reorderOption, moveOption, MAX_CSV_BYTES, MAX_CSV_ROWS, MAX_NODES, MAX_STORED_BYTES } from '../src/config.js';
 import { summarise } from '../src/tree-library.js';
 import { copyTreeToField } from '../src/tree-library.js';
 import { enumeratePaths } from '../src/model.js';
@@ -12,6 +15,7 @@ let fieldState={revision:0,source:'default',pointerCurrent:true,migrate:false};
 let original,draft,pending=null,message='',error=false,busy=false,importMode='merge',addParent=null;
 const expanded=new Set();
 let integrityState={state:'unchecked'},libraryState={state:'unchecked'},environment='',moduleKey='',tab='hierarchies',copied='';
+let backupState={state:'unchecked'},helpQuery='',fieldContext={},pendingHidden=null,confirmHidden=false,lastBackup=null;
 const nowLabel=()=>new Date().toLocaleString();
 function recordLibrary(list){records=list;libraryError='';libraryState={state:'ok',count:list.filter(r=>!r.archived).length,at:nowLabel()};}
 function recordLibraryFailure(e){libraryError=e.message || String(e);libraryState={state:'failed',error:libraryError};}
@@ -31,6 +35,8 @@ async function libraryCall(method,payload={}){
   if(method==='fieldVersion'||method==='treeVersion'){const e=(previewHistory.get(method==='fieldVersion'?'field':payload.id)||[]).find(x=>x.revision===payload.revision);if(!e)throw new Error('That version is no longer kept.');return clone(e);}
   if(method==='integrityScan'){const list=stored();return {at:new Date().toISOString(),fields:0,templates:list.length,action:0,review:list.length?0:1,ok:list.length,
     findings:list.length?list.map(r=>({scope:'template',id:r.id,status:'ok',title:`Template “${r.name}”`,detail:`Version ${r.revision}. History matches.`})):[{scope:'field',id:'*',status:'review',title:'Preview',detail:'Local preview has no field contexts to scan.'}]};}
+  if(method==='backupAll'){const list=stored();lastBackup={at:new Date().toISOString(),fields:0,templates:list.length};return {format:'multitree-backup',version:1,appVersion:APP_VERSION,createdAt:lastBackup.at,fields:[],templates:list.map(r=>({id:r.id,name:r.name,revision:r.revision,archived:r.archived,tree:{version:2,tierLabels:r.configuration.tierLabels,tree:r.configuration.tree}}))};}
+  if(method==='backupStatus')return lastBackup;
   if(method==='loadFieldTree')return {configuration:defaultConfig(),revision:0,source:'default',pointerCurrent:true,migrate:false};
   if(method==='saveFieldTree'){if(payload.baseRevision!==fieldState.revision)throw new Error('Another administrator saved this hierarchy after you opened it.');remember('field',fieldState.revision+1,payload.configuration);return {configuration:prepareConfig(payload.configuration),revision:fieldState.revision+1,pointer:{version:2,key:'preview',revision:fieldState.revision+1}};}
   if(method==='saveTree'){records=stored();const previous=records.find(r=>r.id===payload.id);const record={id:payload.id || crypto.randomUUID(),name:payload.name,configuration:prepareConfig(payload.configuration),revision:(previous?.revision || 0)+1,archived:false,updatedAt:new Date().toISOString()};remember(record.id,record.revision,record.configuration,record.name);records=records.filter(r=>r.id!==record.id).concat(record);saveLocal(records);return clone(record);}
@@ -80,6 +86,10 @@ async function importFile(event){try {const file=event.target.files?.[0];if(!fil
 async function save(){try {
   busy=true;message='Checking and saving…';error=false;render();
   const next=prepareConfig(draft,original);
+  // Safe-save guard: never hide active options without an explicit confirmation.
+  const hidden=original?hiddenByChange(original,next):[];
+  if(hidden.length && !confirmHidden){pendingHidden=hidden;busy=false;message='';render();return;}
+  confirmHidden=false;pendingHidden=null;
   if(managerMode && libraryState.state!=='ok')throw new Error('The tree library has not loaded, so saving is blocked to protect your templates. Select Refresh library, then save again.');
   if(managerMode){const record=await libraryCall('saveTree',{id:selectedRecord?.id,revision:selectedRecord?.revision,name:treeName,configuration:next});recordLibrary(await libraryCall('listTrees'));selectedRecord=record;treeName=record.name;original=clone(next);draft=clone(next);historyEntries=null;historyKey='';message='Tree template saved. Existing field copies are unchanged.';busy=false;render();return;}
   // 1. The resolver checks admin permission, locks the record and compares revisions.
@@ -120,6 +130,40 @@ function historyPanel(){
 async function runScan(){try{busy=true;integrityState={...integrityState,running:true};render();
   const result=await call('integrityScan',{});integrityState={state:'ok',at:nowLabel(),result};busy=false;render();}
   catch(e){integrityState={state:'failed',error:e.message||String(e)};busy=false;render();}}
+function downloadJson(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));const a=el('a',{href:url,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+async function loadBackupStatus(){try{const s=await call('backupStatus',{});backupState=s?{state:'ok',...s}:{state:'none'};}catch{backupState={state:'unchecked'};}}
+async function downloadBackup(){try{busy=true;render();const data=await call('backupAll',{});downloadJson(`multitree-backup-${data.createdAt.slice(0,10)}.json`,data);await loadBackupStatus();busy=false;message=`Backup downloaded: ${data.fields.length} field contexts and ${data.templates.length} templates. Keep the file with the team documentation.`;error=false;render();}catch(e){fail(e);}}
+async function restoreFromFile(event){try{const file=event.target.files?.[0];if(!file)return;if(file.size>20000000)throw new Error('Backup file is too large.');
+  const data=JSON.parse(await file.text());const entry=findFieldInBackup(data,fieldContext.fieldId,fieldContext.contextId);
+  if(!entry)throw new Error(`This backup (${data.createdAt?.slice(0,10)||'undated'}) has no copy of this field context. It contains ${data.fields.length} field contexts.`);
+  draft=restoreVersion(expandTree(entry.tree),original);pending=null;
+  message=`Backup from ${data.createdAt.slice(0,10)} (version ${entry.revision}) loaded into the draft. Review it, then select Save hierarchy. Options added since then are kept but hidden.`;error=false;render();
+}catch(e){fail(e.name==='SyntaxError'?new Error('This file is not a MultiTree backup.'):e);}}
+function homePanel(items,overall){
+  const find=k=>items.find(i=>i.key===k);
+  const card=(title,status,text,action)=>el('div',{class:`status-card status-${status}`},[el('div',{class:'status-head'},[el('strong',{text:title}),el('span',{class:'badge',text:STATUS_LABEL[status]})]),el('p',{text}),action||null]);
+  const panel=el('section',{class:'card'},[el('h2',{text:'Home'}),el('p',{class:'muted',text:`MultiTree ${APP_VERSION}. Administration and maintenance for MultiTree fields.`})]);
+  const integ=find('integrity'),backup=find('backup');
+  panel.append(el('div',{class:'status-grid'},[
+    card('App health',overall,overall==='ok'?'All checks with evidence are up to date.':'Open Status & maintenance for details.',button('Open Status & maintenance',()=>{tab='status';render();})),
+    card('Integrity',integ.status,integ.detail,button('Run integrity scan',async()=>{await runScan();})),
+    card('Last backup',backup.status,backup.detail,button(busy?'Working…':'Download backup',downloadBackup,true))]));
+  panel.append(el('h3',{text:'Support & maintenance'}));
+  const quick=el('div',{class:'status-grid'});
+  for(const g of GUIDES.filter(x=>x.audience==='admin').slice(0,4))quick.append(el('div',{class:'status-card'},[el('strong',{text:g.title}),el('p',{class:'muted',text:g.symptoms[0]}),button('Open guide',()=>{tab='help';helpQuery=g.title;render();})]));
+  panel.append(quick,el('p',{class:'muted',text:'Backups hold hierarchies and templates, not the values on work items (those stay in Jira).'}));
+  return panel;
+}
+function helpPanel(){
+  const panel=el('section',{class:'card'},[el('h2',{text:'Help & troubleshooting'}),el('p',{class:'muted',text:'Search by what you see, for example "missing", "save" or "filter". Developer steps are in the Developer playbooks.'})]);
+  panel.append(el('label',{},['Search guides',el('input',{type:'search',value:helpQuery,onChange:e=>{helpQuery=e.target.value;render();}})]));
+  const found=searchGuides(helpQuery);
+  if(!found.length)panel.append(note('No guide matches. Try fewer words, or copy the diagnostics (Status & maintenance) and contact the developers.'));
+  for(const g of found)panel.append(el('details',{class:'option-node',open:found.length<=2},[el('summary',{},[el('span',{class:'node-title',text:g.title}),el('span',{class:'pill',text:g.audience==='admin'?'Jira admin':'Developer'})]),
+    el('div',{class:'node-content'},[el('strong',{text:'You may see'}),el('ul',{},g.symptoms.map(t=>el('li',{text:t}))),el('strong',{text:'What to do'}),el('ol',{},g.steps.map(t=>el('li',{text:t})))])]));
+  panel.append(el('h3',{text:'Who to contact'}),el('table',{},[el('tbody',{},ESCALATION.map(([a,b])=>el('tr',{},[el('td',{text:a}),el('td',{text:b})])))]));
+  return panel;
+}
 function statusCard(item){return el('div',{class:`status-card status-${item.status}`},[el('div',{class:'status-head'},[el('strong',{text:item.title}),el('span',{class:'badge',text:STATUS_LABEL[item.status]})]),el('p',{text:item.detail})]);}
 function statusPanel(items,overall){
   const panel=el('section',{class:'card'},[el('h2',{text:'Status & maintenance'}),el('p',{class:'muted',text:`MultiTree ${APP_VERSION} · runtime ${RUNTIME}. A check shows “Up to date” only when this page has evidence for it.`})]);
@@ -148,12 +192,17 @@ function render(){
   root.replaceChildren();
   root.append(el('h1',{text:managerMode?'MultiTree Manager':'Build your multi-cascade hierarchy'}),el('p',{class:'muted',text:'Name your tiers, add options, or import branches from a CSV. Each field context has its own hierarchy.'}));
   if(previewMode)root.append(note('Local preview — trees are saved in this browser only. No Jira data changes.'));
-  if(managerMode){const items=dashboardItems({integrity:integrityState,library:libraryState,dirty:Boolean(isDirty()),environment,preview:previewMode,busy});const overall=overallStatus(items);
-    root.append(el('nav',{class:'tabs','aria-label':'Tree Manager sections'},[['hierarchies','Hierarchies'],['status',`Status & maintenance · ${STATUS_LABEL[overall]}`]].map(([key,label])=>el('button',{type:'button',class:`tab ${tab===key?'active':''} ${key==='status'?'status-'+overall:''}`,'aria-current':tab===key?'page':null,text:label,onClick:()=>{tab=key;copied='';render();}}))));
-    if(tab==='status'){root.append(statusPanel(items,overall));return;}}
+  if(managerMode){const items=dashboardItems({backup:backupState,integrity:integrityState,library:libraryState,dirty:Boolean(isDirty()),environment,preview:previewMode,busy});const overall=overallStatus(items);
+    root.append(el('nav',{class:'tabs','aria-label':'Tree Manager sections'},[['home','Home'],['hierarchies','Hierarchies'],['help','Help'],['status',`Status & maintenance · ${STATUS_LABEL[overall]}`]].map(([key,label])=>el('button',{type:'button',class:`tab ${tab===key?'active':''} ${key==='status'?'status-'+overall:''}`,'aria-current':tab===key?'page':null,text:label,onClick:()=>{tab=key;copied='';render();}}))));
+    if(tab==='status'){root.append(statusPanel(items,overall));return;}
+    if(tab==='home'){if(message)root.append(note(message,error?'error':''));root.append(homePanel(items,overall));return;}
+    if(tab==='help'){root.append(helpPanel());return;}}
   if(message)root.append(note(message,error?'error':message.startsWith('Hierarchy saved')?'good':''));
   if(!managerMode && fieldState.migrate)root.append(note('This field still uses the older built-in storage (limited to 200 options). Your next Save hierarchy moves it to app storage automatically; existing issue values are unchanged.'));
   if(!managerMode && fieldState.source==='kvs' && !fieldState.pointerCurrent)root.append(note('Jira’s link to this hierarchy is out of date. Select Save hierarchy to refresh it.','error'));
+  if(pendingHidden){const list=el('ul',{},pendingHidden.slice(0,15).map(h=>el('li',{text:h.label})));if(pendingHidden.length>15)list.append(el('li',{text:`…and ${pendingHidden.length-15} more`}));
+    root.append(el('section',{class:'card preview'},[el('h2',{text:`This save hides ${pendingHidden.length} option${pendingHidden.length===1?'':'s'} from new selections`}),el('p',{text:'Work items that already use them keep their values, and you can restore them later from Removed options or Version history. Check this is intended:'}),list,
+      button('Hide them and save',()=>{confirmHidden=true;pendingHidden=null;save();},true),button('Go back and review',()=>{pendingHidden=null;render();})]));}
   root.append(libraryPanel());
   if(navigation){root.append(note('Switching will discard your unsaved draft. Export it first if you want to keep it.'),button('Discard changes and continue',()=>{const next=navigation;navigation=null;draft=original?clone(original):null;treeName=selectedRecord?.name || '';next();}),button('Keep editing',()=>{navigation=null;render();}));return;}
   if(managerMode && !draft){root.append(note('Choose Edit beside a saved tree, or create your first tree.'));return;}
@@ -204,6 +253,8 @@ function render(){
   if(removedRoots.length){const removed=el('details',{class:'removed-options'},[el('summary',{text:`Removed options (${removedRoots.length} ${removedRoots.length===1?'branch':'branches'})`}),el('p',{class:'muted',text:'Hidden from new selections. Historical issue values remain readable and searchable. Restore a branch to offer it again.'})]);for(const path of removedRoots)removed.append(renderNode(path.at(-1),path.slice(0,-1).map(n=>n.id),true));manual.append(removed);}
   root.append(manual);
   if(!managerMode || selectedRecord)root.append(historyPanel());
+  if(!managerMode)root.append(el('details',{class:'card history'},[el('summary',{text:'Restore from a backup file'}),el('p',{class:'muted',text:'Choose a MultiTree backup (.json) downloaded from MultiTree Manager → Home. This field\'s copy is loaded into your draft only; nothing changes until you select Save hierarchy.'}),
+    el('label',{},['Backup file',el('input',{type:'file',accept:'.json,application/json',disabled:busy,onChange:restoreFromFile})])]));
   const actions=el('div',{class:'actions'},[button(busy?'Saving…':managerMode?'Save tree template':'Save hierarchy',save,true),button('Discard draft',()=>{draft=managerMode && !selectedRecord?null:clone(original);if(managerMode)treeName=selectedRecord?.name || '';pending=null;message='Draft discarded.';error=false;render();})]);
   if(pending)actions.append(el('span',{text:'Apply or discard the import preview before saving.'}));
   actions.querySelector('button').disabled=busy || Boolean(pending);
@@ -211,7 +262,7 @@ function render(){
 }
 async function start(){try{
   if(previewMode){viewerAccountId='preview-user';managerMode=previewBuild?(typeof __PREVIEW_MANAGER__!=='undefined' && __PREVIEW_MANAGER__===true):new URLSearchParams(location.search).get('manager')==='1';original=managerMode?null:defaultConfig();}
-  else {({view,invoke,router}=await import('@forge/bridge'));const context=await view.getContext();viewerAccountId=context.accountId||'';managerMode=context.moduleKey==='mcms-tree-manager';moduleKey=context.moduleKey || '';environment=context.environmentType || '';if(!managerMode && context.extension?.entryPoint!=='contextConfig')throw new Error('Open MultiTree Manager or a field’s context configuration.');if(!managerMode){const loaded=await call('loadFieldTree',{});fieldState={revision:loaded.revision,source:loaded.source,pointerCurrent:loaded.pointerCurrent,migrate:loaded.migrate,updatedAt:loaded.updatedAt,updatedBy:loaded.updatedBy};original=prepareConfig(loaded.configuration);}else original=null;}
-  draft=original?clone(original):null;for(const node of draft?.tree || [])expanded.add(node.id);try{recordLibrary(await libraryCall('listTrees'));}catch(e){recordLibraryFailure(e);if(managerMode){tab='status';}}render();
+  else {({view,invoke,router}=await import('@forge/bridge'));const context=await view.getContext();viewerAccountId=context.accountId||'';managerMode=context.moduleKey==='mcms-tree-manager';fieldContext={fieldId:context.extension?.fieldId,contextId:context.extension?.fieldContextId};moduleKey=context.moduleKey || '';environment=context.environmentType || '';if(!managerMode && context.extension?.entryPoint!=='contextConfig')throw new Error('Open MultiTree Manager or a field’s context configuration.');if(!managerMode){const loaded=await call('loadFieldTree',{});fieldState={revision:loaded.revision,source:loaded.source,pointerCurrent:loaded.pointerCurrent,migrate:loaded.migrate,updatedAt:loaded.updatedAt,updatedBy:loaded.updatedBy};original=prepareConfig(loaded.configuration);}else original=null;}
+  draft=original?clone(original):null;for(const node of draft?.tree || [])expanded.add(node.id);if(managerMode){tab='home';await loadBackupStatus();}try{recordLibrary(await libraryCall('listTrees'));}catch(e){recordLibraryFailure(e);if(managerMode){tab='status';}}render();
 }catch(e){root.replaceChildren(el('h1',{text:'Hierarchy unavailable'}),note(e.message,'error'));}}
 start();

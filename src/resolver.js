@@ -9,6 +9,8 @@ import { isPointer } from './storage.js';
 import { createCache, currentLabels } from './suggestions.js';
 import { createHistory } from './history.js';
 import { runIntegrityScan } from './integrity.js';
+import { createBackupService } from './backup.js';
+import { APP_VERSION } from './admin-status.js';
 
 async function assertAdmin({context}) {
   if(!context?.accountId)throw new Error('Jira administrator access required.');
@@ -37,6 +39,7 @@ const readContextConfig=async({fieldId,contextId})=>
   (await readOneConfiguration(fieldId,new URLSearchParams({fieldContextId:contextId,maxResults:'2'}).toString()))?.configuration ?? null;
 const fields=createFieldStore({store:kvs,assertAdmin,now,history,readContextConfig});
 // Read-only scan; admin only.
+const backups=createBackupService({listEntries,store:kvs,assertAdmin,appVersion:APP_VERSION,now});
 const integrityScan=async request=>{await assertAdmin(request);return runIntegrityScan({store:kvs,listEntries,readContextConfig,now});};
 
 const treeCache=createCache();
@@ -58,5 +61,6 @@ export const handler=makeResolver({
   loadFieldTree:r=>fields.load(r),saveFieldTree:r=>fields.save(r),
   fieldHistory:r=>fields.listHistory(r),fieldVersion:r=>fields.getVersion(r),treeHistory:r=>library.listHistory(r),treeVersion:r=>library.getVersion(r),
   integrityScan,
+  backupAll:r=>backups.create(r),backupStatus:r=>backups.status(r),
   loadHierarchy,currentLabels:loadCurrentLabels
 });
