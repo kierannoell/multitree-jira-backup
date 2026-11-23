@@ -1,0 +1,31 @@
+{
+  "name": "multitree-jira",
+  "version": "0.7.2",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "check:local": "node scripts/check-local.mjs",
+    "lint:forge": "forge lint",
+    "build:builder": "node scripts/build-builder.mjs",
+    "prelint:forge": "npm run build:builder",
+    "verify": "npm test && npm run build:builder && npm run check:local && npm run check:backend-startup",
+    "check:backend": "node scripts/check-backend.cjs",
+    "check:backend-startup": "node scripts/check-backend-startup.cjs"
+  },
+  "dependencies": {
+    "@forge/api": "^8.4.0",
+    "@forge/bridge": "5.17.0",
+    "@forge/kvs": "^2.1.1",
+    "@forge/react": "^11.0.0",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.2.0"
+  },
+  "devDependencies": {
+    "@forge/cli": "^15.0.0",
+    "esbuild": "^0.28.2"
+  }
+}

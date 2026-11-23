@@ -1,0 +1,148 @@
+modules:
+  jira:customFieldType:
+    - key: multitree-field
+      name: MultiTree
+      description: Configurable multi-select cascading hierarchy with CSV import
+      type: object
+      view:
+        resource: field-view
+        render: native
+        experience:
+          - issue-view
+        formatter:
+          expression: "value == null ? '' : value.display"
+      edit:
+        resource: field-editor
+        render: native
+        isInline: true
+        experience:
+          - issue-view
+          - issue-create
+          - issue-transition
+        validation:
+          expression: "value == null || (value.version == 1 && value.paths.length > 0 && value.paths.length <= 50 && value.paths.every(p => (configuration == null ? [\"digital\",\"digital/product\",\"digital/product/discovery\",\"digital/product/delivery\",\"digital/data\",\"digital/data/reporting\",\"digital/data/engineering\",\"operations\",\"operations/service\",\"operations/service/support\",\"operations/service/fulfilment\",\"operations/planning\",\"operations/planning/capacity\",\"operations/planning/workforce\"].includes(p.ids.join('/')) : (configuration.allowedPathKeys == null || configuration.allowedPathKeys.includes(p.ids.join('/')))) && p.labels.length == p.ids.length && (configuration == null || configuration.pathLabels == null || p.labels.join(' → ') == configuration.pathLabels[p.ids.join('/')])) && (value.paths.filter(p => p.ids.length >= 1).every(p => value.tier1.includes(p.ids[0])) && value.tier1.every(id => value.paths.some(p => p.ids.length >= 1 && p.ids[0] == id))) && (value.paths.filter(p => p.ids.length >= 2).every(p => value.tier2.includes(p.ids[1])) && value.tier2.every(id => value.paths.some(p => p.ids.length >= 2 && p.ids[1] == id))) && (value.tier3 == null ? value.paths.every(p => p.ids.length < 3) : (value.paths.filter(p => p.ids.length >= 3).every(p => value.tier3.includes(p.ids[2])) && value.tier3.every(id => value.paths.some(p => p.ids.length >= 3 && p.ids[2] == id)))) && (value.tier4 == null ? value.paths.every(p => p.ids.length < 4) : (value.paths.filter(p => p.ids.length >= 4).every(p => value.tier4.includes(p.ids[3])) && value.tier4.every(id => value.paths.some(p => p.ids.length >= 4 && p.ids[3] == id)))) && (value.tier5 == null ? value.paths.every(p => p.ids.length < 5) : (value.paths.filter(p => p.ids.length >= 5).every(p => value.tier5.includes(p.ids[4])) && value.tier5.every(id => value.paths.some(p => p.ids.length >= 5 && p.ids[4] == id)))) && value.pathKeys.length == value.paths.length && value.pathKeys.every(k => value.paths.some(p => p.ids.join('/') == k)) && value.paths.every(p => value.pathKeys.includes(p.ids.join('/'))) && (value.branchKeys == null || (value.paths.every(p => ([p.ids[0]]).concat(p.ids.length >= 2 ? [p.ids.slice(0,2).join('/')] : []).concat(p.ids.length >= 3 ? [p.ids.slice(0,3).join('/')] : []).concat(p.ids.length >= 4 ? [p.ids.slice(0,4).join('/')] : []).concat(p.ids.length >= 5 ? [p.ids.join('/')] : []).every(k => value.branchKeys.includes(k))) && value.branchKeys.every(k => value.paths.some(p => ([p.ids[0]]).concat(p.ids.length >= 2 ? [p.ids.slice(0,2).join('/')] : []).concat(p.ids.length >= 3 ? [p.ids.slice(0,3).join('/')] : []).concat(p.ids.length >= 4 ? [p.ids.slice(0,4).join('/')] : []).concat(p.ids.length >= 5 ? [p.ids.join('/')] : []).includes(k))))) && value.display == value.paths.map(p => p.labels.join(' → ')).join('; '))"
+          errorMessage: Invalid MultiTree selection. Select children only under their own parent.
+      schema:
+        type: object
+        additionalProperties: false
+        required:
+          - version
+          - paths
+          - tier1
+          - tier2
+          - pathKeys
+          - display
+        properties:
+          version:
+            type: integer
+            enum:
+              - 1
+          paths:
+            type: array
+            minItems: 1
+            maxItems: 50
+            uniqueItems: true
+            items:
+              type: object
+              additionalProperties: false
+              required:
+                - ids
+                - labels
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  items:
+                    type: string
+                labels:
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  items:
+                    type: string
+          tier1:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+            searchAlias: Tier1
+            searchSuggestionsEnabled: true
+          tier2:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+            searchAlias: Tier2
+            searchSuggestionsEnabled: true
+          tier3:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+            searchAlias: Tier3
+            searchSuggestionsEnabled: true
+          branchKeys:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+            searchAlias: Branch
+            searchSuggestionsEnabled: true
+          pathKeys:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+            searchAlias: Path
+            searchSuggestionsEnabled: true
+          display:
+            type: string
+          tier4:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+            searchAlias: Tier4
+            searchSuggestionsEnabled: true
+          tier5:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+            searchAlias: Tier5
+            searchSuggestionsEnabled: true
+      resolver:
+        function: hierarchy-resolver
+      contextConfig:
+        resource: hierarchy-builder
+        layout: basic
+      searchSuggestions:
+        function: search-suggestions
+  function:
+    - key: hierarchy-resolver
+      handler: resolver.handler
+    - key: search-suggestions
+      handler: search-suggestions.handler
+  jira:adminPage:
+    - key: mcms-tree-manager
+      title: MultiTree Manager
+      resource: hierarchy-builder
+      resolver:
+        function: hierarchy-resolver
+resources:
+  - key: field-view
+    path: src/view.jsx
+  - key: field-editor
+    path: src/edit.jsx
+  - key: hierarchy-builder
+    path: static/builder
+app:
+  runtime:
+    name: nodejs24.x
+  id: ari:cloud:ecosystem::app/dcd2a717-823e-4d02-8ac0-72743988121d
+permissions:
+  scopes:
+    - read:custom-field-contextual-configuration:jira
+    - read:permission:jira
+    - storage:app

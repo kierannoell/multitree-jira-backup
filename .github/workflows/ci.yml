@@ -1,0 +1,73 @@
+# MultiTree CI: test + verify on every push and pull request; deploy only when started by hand.
+# Repository secrets needed for deploy: FORGE_EMAIL, FORGE_API_TOKEN (an Atlassian API token
+# for an account that is an owner or contributor of this app). See docs/RUNBOOK.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Forge environment to deploy to
+        type: choice
+        options: [development, staging, production]
+        default: development
+      approve_major:
+        description: Approve a major version (needed when scopes or permissions change)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcms-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test and verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --legacy-peer-deps --ignore-scripts
+      # verify = unit tests + builder build + Forge manifest/UI checks + compiled backend startup
+      - run: npm run verify
+      - name: Builder output is committed
+        run: git diff --exit-code -- static/builder || (echo "Run npm run build:builder and commit static/builder." && exit 1)
+
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    needs: test
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    # Create GitHub environments with the same names; add required reviewers to "production".
+    environment: ${{ inputs.environment }}
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --legacy-peer-deps --ignore-scripts
+      - run: npm run build:builder
+      # Uses the Forge CLI version pinned in package-lock.json.
+      - run: npx forge settings set usage-analytics false
+      - run: npx forge lint
+      - name: forge deploy
+        run: |
+          if [ "${{ inputs.approve_major }}" = "true" ]; then
+            npx forge deploy --environment "${{ inputs.environment }}" --non-interactive --approve MAJOR_VERSION_RULE
+          else
+            npx forge deploy --environment "${{ inputs.environment }}" --non-interactive
+          fi
+      # Installation upgrades on customer sites are approved by their Jira site admin, not by CI.

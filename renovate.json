@@ -1,0 +1,38 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "description": "MultiTree: monthly, grouped, never auto-merged. CI must pass and a developer deploys. See docs/RUNBOOK.md.",
+  "schedule": ["before 6am on the first day of the month"],
+  "timezone": "Australia/Sydney",
+  "minimumReleaseAge": "14 days",
+  "prConcurrentLimit": 3,
+  "labels": ["dependencies"],
+  "rangeStrategy": "bump",
+  "automerge": false,
+  "dependencyDashboard": true,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on the first day of the month"]
+  },
+  "packageRules": [
+    {
+      "description": "Forge SDK and CLI move together",
+      "groupName": "Forge packages",
+      "matchPackageNames": ["@forge/**"]
+    },
+    {
+      "description": "UI Kit (@forge/react 11) requires React 18",
+      "matchPackageNames": ["react"],
+      "allowedVersions": "<19"
+    },
+    {
+      "description": "Major updates wait for approval on the dependency dashboard",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "groupName": "GitHub Actions",
+      "matchManagers": ["github-actions"]
+    }
+  ]
+}

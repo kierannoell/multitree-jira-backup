@@ -1,0 +1,5 @@
+allowBuilds:
+  '@forge/cli': set this to true or false
+  cloudflared: set this to true or false
+  iframe-resizer: set this to true or false
+  keytar: set this to true or false
