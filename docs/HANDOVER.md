@@ -12,7 +12,7 @@ MultiTree is handed from **Kieran Noell** to **Mohshin Patel** (technical owner)
 
 | # | Phase | Who | When |
 |---|---|---|---|
-| 0 | Install software on Mohshin's Windows laptop | Mohshin | Before the session |
+| 0 | Install software on Mohshin's Windows laptop (safe install) | Mohshin | Before the session |
 | 1 | Prepare | Kieran | Before the session |
 | 2 | Mohshin's login | Mohshin | Session, part 1 |
 | 3 | Register the new app | Mohshin, Kieran watching | Session, part 2 |
@@ -24,27 +24,54 @@ MultiTree is handed from **Kieran Noell** to **Mohshin Patel** (technical owner)
 
 ---
 
-## Phase 0 – Software on Mohshin's Windows laptop
+## Phase 0 – Software on Mohshin's Windows laptop (safe install)
 
-| Software | Why | Install (PowerShell) | Check |
-|---|---|---|---|
-| nvm for Windows + Node.js 24 | Builds and tests the app; Forge runs on Node 24 | `winget install CoreyButler.NVMforWindows`, reopen PowerShell, then `nvm install 24` and `nvm use 24` | `node --version` → v24.x |
-| Git for Windows | Gets and saves the code | `winget install Git.Git` | `git --version` |
-| GitHub CLI | GitHub sign-in and cloning | `winget install GitHub.cli` | `gh --version` |
-| Forge CLI | Register, deploy and install the app | `npm install -g @forge/cli@latest` | `forge --version` |
-| VS Code (optional) | Reading code; running the AI fix prompts | `winget install Microsoft.VisualStudioCode` | – |
-| Password manager | Stores the Atlassian API token | – | – |
+Safety rules for every install:
 
-Also needed: admin rights to install software (or Company Portal / IT), a University Atlassian account with Jira admin on the sandbox (and production later), and a GitHub account with access to this repo.
+1. **Check Company Portal first.** If IT offers the tool there, use that version. It's the most locked-down option.
+2. Otherwise download **only from the vendor's own website** (links below). Don't use download mirrors, third-party package managers or version switchers.
+3. Before running an installer, **check its digital signature**: right-click the file → Properties → **Digital Signatures**. The signer must match the table. If there's no signature or a different name, delete the file and tell Kieran.
+4. For Node.js, also **check the checksum** (steps below).
+5. Run installers with default options. Don't change PowerShell security settings unless a step below says to and IT agrees.
 
-Windows notes:
+| Software | Why | Official download | Signed by | Check (PowerShell) |
+|---|---|---|---|---|
+| Node.js 24 (includes npm) | Builds and tests the app; Forge runs on Node 24 | https://nodejs.org/dist/latest-v24.x/ → `node-v24.x.x-x64.msi` | OpenJS Foundation | `node --version` → v24.x |
+| Git for Windows | Gets and saves the code | https://git-scm.com/download/win → 64-bit installer | Johannes Schindelin | `git --version` |
+| GitHub CLI | GitHub sign-in and cloning | https://cli.github.com → Windows installer (.msi) | GitHub, Inc. | `gh --version` |
+| Forge CLI | Register, deploy and install the app | Installed with npm from Atlassian's official `@forge/cli` package (below) | – | `forge --version` |
+| VS Code (optional) | Reading code; running the AI fix prompts | https://code.visualstudio.com | Microsoft Corporation | – |
+| Password manager | Stores the Atlassian API token | University-approved one | – | – |
 
-- Use **nvm** for Node: the standard "LTS" installer may give Node 26. The app and CI use Node 24.
+**Node.js 24 checksum check** (after downloading the .msi to Downloads):
+
+```
+Get-FileHash $HOME\Downloads\node-v24*-x64.msi -Algorithm SHA256
+```
+
+Open https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt and find the line for the same file name. The long code must match exactly.
+
+Use the **v24** installer from that link, not the "LTS" button on the nodejs.org home page, which may give a newer major version. The app and CI use Node 24.
+
+**Forge CLI** (after Node is installed; close and reopen PowerShell first):
+
+```
+npm install -g @forge/cli@latest
+forge --version
+```
+
+This comes from Atlassian's official npm package `@forge/cli`. If PowerShell says "running scripts is disabled", ask IT whether you can run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (Microsoft's standard setting for developers), or use **Command Prompt** instead of PowerShell for every command in this guide.
+
+Also needed: a University Atlassian account with Jira admin on the sandbox (and production later), and a GitHub account with access to this repo.
+
+Other notes:
+
 - Close and reopen PowerShell after each install.
-- If PowerShell says "running scripts is disabled", run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 - `forge login` stores the token in **Windows Credential Manager**. Always use the global `forge` command, never `npx forge`.
 
-- [ ] All five **Check** commands show a version number (screenshot them)
+- [ ] Each installer came from Company Portal or the official site, and its signature matched the table
+- [ ] Node.js checksum matched
+- [ ] All four **Check** commands show a version number (screenshot them)
 
 ## Phase 1 – Prepare (Kieran)
 
@@ -197,14 +224,14 @@ Sign-off and exit:
 
 | You see | Cause | Fix |
 |---|---|---|
-| running scripts is disabled | PowerShell script policy | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+| running scripts is disabled | PowerShell script policy | Ask IT about `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or use Command Prompt |
 | `forge` / `node` not recognised | Shell opened before install | Close and reopen PowerShell |
 | Not logged in | Using `npx forge`, or token expired | Use global `forge`; create a new token and `forge login` |
 | CLI couldn't store credentials | `npx forge` or Credential Manager blocked | Use global `forge`; allow Credential Manager |
 | npm error ENOENT … package.json | Not in the `multitree-jira` folder | `cd multitree-jira`; check with `pwd` |
 | Need to install the following packages: forge@… | `npx forge` outside the project | Type **n**; use global `forge` |
 | Insufficient permissions | Wrong account, or using the old app ID | `forge whoami`; check `manifest.yml` has the new app ID |
-| Node v26 shown | Wrong Node selected | `nvm use 24` |
+| Node v26 (or other) shown | Wrong installer used | Uninstall it (Settings → Apps), install `node-v24.x.x-x64.msi` from nodejs.org/dist/latest-v24.x/ |
 
 ## Ownership register
 
