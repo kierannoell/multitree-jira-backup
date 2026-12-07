@@ -6,7 +6,7 @@ import { hiddenByChange, restoreVersion, defaultConfig, prepareConfig, mergeCsv,
 import { summarise } from '../src/tree-library.js';
 import { copyTreeToField } from '../src/tree-library.js';
 import { enumeratePaths } from '../src/model.js';
-import { dashboardItems, overallStatus, diagnostics, STATUS_LABEL, CHANGE_GUIDE, APP_VERSION, RUNTIME } from '../src/admin-status.js';
+import { dashboardItems, overallStatus, diagnostics, STATUS_LABEL, CHANGE_GUIDE, APP_VERSION, RUNTIME, countOf } from '../src/admin-status.js';
 const root=document.getElementById('app');
 const clone=value=>JSON.parse(JSON.stringify(value));
 let historyEntries=null,historyKey='',viewerAccountId='';
@@ -132,10 +132,10 @@ async function runScan(){try{busy=true;integrityState={...integrityState,running
   catch(e){integrityState={state:'failed',error:e.message||String(e)};busy=false;render();}}
 function downloadJson(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));const a=el('a',{href:url,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 async function loadBackupStatus(){try{const s=await call('backupStatus',{});backupState=s?{state:'ok',...s}:{state:'none'};}catch{backupState={state:'unchecked'};}}
-async function downloadBackup(){try{busy=true;render();const data=await call('backupAll',{});downloadJson(`multitree-backup-${data.createdAt.slice(0,10)}.json`,data);await loadBackupStatus();busy=false;message=`Backup downloaded: ${data.fields.length} field contexts and ${data.templates.length} templates. Keep the file with the team documentation.`;error=false;render();}catch(e){fail(e);}}
+async function downloadBackup(){try{busy=true;render();const data=await call('backupAll',{});downloadJson(`multitree-backup-${data.createdAt.slice(0,10)}.json`,data);await loadBackupStatus();busy=false;message=`Backup downloaded: ${countOf(data.fields.length,'field context')} and ${countOf(data.templates.length,'template')}. Keep the file with the team documentation.`;error=false;render();}catch(e){fail(e);}}
 async function restoreFromFile(event){try{const file=event.target.files?.[0];if(!file)return;if(file.size>20000000)throw new Error('Backup file is too large.');
   const data=JSON.parse(await file.text());const entry=findFieldInBackup(data,fieldContext.fieldId,fieldContext.contextId);
-  if(!entry)throw new Error(`This backup (${data.createdAt?.slice(0,10)||'undated'}) has no copy of this field context. It contains ${data.fields.length} field contexts.`);
+  if(!entry)throw new Error(`This backup (${data.createdAt?.slice(0,10)||'undated'}) has no copy of this field context. It contains ${countOf(data.fields.length,'field context')}.`);
   draft=restoreVersion(expandTree(entry.tree),original);pending=null;
   message=`Backup from ${data.createdAt.slice(0,10)} (version ${entry.revision}) loaded into the draft. Review it, then select Save hierarchy. Options added since then are kept but hidden.`;error=false;render();
 }catch(e){fail(e.name==='SyntaxError'?new Error('This file is not a MultiTree backup.'):e);}}
@@ -156,11 +156,13 @@ function homePanel(items,overall){
 }
 function helpPanel(){
   const panel=el('section',{class:'card'},[el('h2',{text:'Help & troubleshooting'}),el('p',{class:'muted',text:'Search by what you see, for example "missing", "save" or "filter". Developer steps are in the Developer playbooks.'})]);
-  panel.append(el('label',{},['Search guides',el('input',{type:'search',value:helpQuery,onChange:e=>{helpQuery=e.target.value;render();}})]));
-  const found=searchGuides(helpQuery);
-  if(!found.length)panel.append(note('No guide matches. Try fewer words, or copy the diagnostics (Status & maintenance) and contact the developers.'));
-  for(const g of found)panel.append(el('details',{class:'option-node',open:found.length<=2},[el('summary',{},[el('span',{class:'node-title',text:g.title}),el('span',{class:'pill',text:g.audience==='admin'?'Jira admin':'Developer'})]),
-    el('div',{class:'node-content'},[el('strong',{text:'You may see'}),el('ul',{},g.symptoms.map(t=>el('li',{text:t}))),el('strong',{text:'What to do'}),el('ol',{},g.steps.map(t=>el('li',{text:t})))])]));
+  // Results update as you type; only the results list is redrawn so the search box keeps focus.
+  const results=el('div',{class:'help-results','aria-live':'polite'});
+  const fill=()=>{const found=searchGuides(helpQuery);results.replaceChildren(...(found.length?[]:[note('No guide matches. Try fewer words, or copy the diagnostics (Status & maintenance) and contact the developers.')]),
+    ...found.map(g=>el('details',{class:'option-node',open:found.length<=2},[el('summary',{},[el('span',{class:'node-title',text:g.title}),el('span',{class:'pill',text:g.audience==='admin'?'Jira admin':'Developer'})]),
+      el('div',{class:'node-content'},[el('strong',{text:'You may see'}),el('ul',{},g.symptoms.map(t=>el('li',{text:t}))),el('strong',{text:'What to do'}),el('ol',{},g.steps.map(t=>el('li',{text:t})))])])));};
+  panel.append(el('label',{},['Search guides',el('input',{type:'search',value:helpQuery,onInput:e=>{helpQuery=e.target.value;fill();}})]));
+  fill();panel.append(results);
   panel.append(el('h3',{text:'Who to contact'}),el('table',{},[el('tbody',{},ESCALATION.map(([a,b])=>el('tr',{},[el('td',{text:a}),el('td',{text:b})])))]));
   return panel;
 }
@@ -200,9 +202,6 @@ function render(){
   if(message)root.append(note(message,error?'error':message.startsWith('Hierarchy saved')?'good':''));
   if(!managerMode && fieldState.migrate)root.append(note('This field still uses the older built-in storage (limited to 200 options). Your next Save hierarchy moves it to app storage automatically; existing issue values are unchanged.'));
   if(!managerMode && fieldState.source==='kvs' && !fieldState.pointerCurrent)root.append(note('Jira’s link to this hierarchy is out of date. Select Save hierarchy to refresh it.','error'));
-  if(pendingHidden){const list=el('ul',{},pendingHidden.slice(0,15).map(h=>el('li',{text:h.label})));if(pendingHidden.length>15)list.append(el('li',{text:`…and ${pendingHidden.length-15} more`}));
-    root.append(el('section',{class:'card preview'},[el('h2',{text:`This save hides ${pendingHidden.length} option${pendingHidden.length===1?'':'s'} from new selections`}),el('p',{text:'Work items that already use them keep their values, and you can restore them later from Removed options or Version history. Check this is intended:'}),list,
-      button('Hide them and save',()=>{confirmHidden=true;pendingHidden=null;save();},true),button('Go back and review',()=>{pendingHidden=null;render();})]));}
   root.append(libraryPanel());
   if(navigation){root.append(note('Switching will discard your unsaved draft. Export it first if you want to keep it.'),button('Discard changes and continue',()=>{const next=navigation;navigation=null;draft=original?clone(original):null;treeName=selectedRecord?.name || '';next();}),button('Keep editing',()=>{navigation=null;render();}));return;}
   if(managerMode && !draft){root.append(note('Choose Edit beside a saved tree, or create your first tree.'));return;}
@@ -258,7 +257,12 @@ function render(){
   const actions=el('div',{class:'actions'},[button(busy?'Saving…':managerMode?'Save tree template':'Save hierarchy',save,true),button('Discard draft',()=>{draft=managerMode && !selectedRecord?null:clone(original);if(managerMode)treeName=selectedRecord?.name || '';pending=null;message='Draft discarded.';error=false;render();})]);
   if(pending)actions.append(el('span',{text:'Apply or discard the import preview before saving.'}));
   actions.querySelector('button').disabled=busy || Boolean(pending);
+  // Safe-save guard sits in the sticky action bar, so it is always in view wherever Save was selected.
+  if(pendingHidden){const list=el('ul',{class:'guard-list'},pendingHidden.slice(0,15).map(h=>el('li',{text:h.label})));if(pendingHidden.length>15)list.append(el('li',{text:`…and ${pendingHidden.length-15} more`}));
+    actions.replaceChildren(el('div',{class:'save-guard',role:'alertdialog','aria-label':'Confirm hiding options'},[el('h2',{text:`This save hides ${countOf(pendingHidden.length,'option')} from new selections`}),el('p',{text:'Work items that already use them keep their values, and you can restore them later from Removed options or Version history. Check this is intended:'}),list,
+      button('Hide them and save',()=>{confirmHidden=true;pendingHidden=null;save();},true),button('Go back and review',()=>{pendingHidden=null;render();})]));}
   root.append(actions);
+  if(pendingHidden)actions.querySelector('.save-guard button')?.focus();
 }
 async function start(){try{
   if(previewMode){viewerAccountId='preview-user';managerMode=previewBuild?(typeof __PREVIEW_MANAGER__!=='undefined' && __PREVIEW_MANAGER__===true):new URLSearchParams(location.search).get('manager')==='1';original=managerMode?null:defaultConfig();}

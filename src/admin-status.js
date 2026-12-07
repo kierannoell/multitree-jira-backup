@@ -1,6 +1,9 @@
 // Evidence-based status for the MultiTree administration dashboard.
 // Rule: never report "ok" unless this session holds evidence for it.
-export const APP_VERSION = '0.7.3';
+export const APP_VERSION = '0.7.4';
+
+// "1 template", "2 templates": used wherever the app reports counts.
+export const countOf = (n, singular, plural = singular + 's') => `${n} ${n === 1 ? singular : plural}`;
 export const RUNTIME = 'nodejs24.x';
 // Node.js 24 upstream end of life. Forge retires runtimes around upstream EOL.
 export const RUNTIME_EOL = '2028-04-30';
@@ -41,7 +44,7 @@ export function dashboardItems(evidence) {
     const age = daysBetween(backup.at, today);
     items.push(age > 90
       ? { key: 'backup', title: 'Hierarchy backup', status: STATUS.REVIEW, audience: 'admin', detail: `Last backup ${age} days ago. Download a new backup from Home.` }
-      : { key: 'backup', title: 'Hierarchy backup', status: STATUS.OK, audience: 'admin', detail: `Last backup ${age === 0 ? 'today' : age + ' days ago'} (${backup.fields} field contexts, ${backup.templates} templates).` });
+      : { key: 'backup', title: 'Hierarchy backup', status: STATUS.OK, audience: 'admin', detail: `Last backup ${age === 0 ? 'today' : age + ' days ago'} (${countOf(backup.fields, 'field context')}, ${countOf(backup.templates, 'template')}).` });
   } else if (backup.state === 'none') items.push({ key: 'backup', title: 'Hierarchy backup', status: STATUS.REVIEW, audience: 'admin', detail: 'No backup has been downloaded yet. Download one from Home.' });
   else items.push({ key: 'backup', title: 'Hierarchy backup', status: STATUS.UNCHECKED, audience: 'admin', detail: 'Backup status not loaded in this session.' });
 

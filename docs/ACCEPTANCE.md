@@ -1,11 +1,11 @@
-# MultiTree v0.7.3 acceptance checklist
+# MultiTree v0.7.4 acceptance checklist
 
 Run on the sandbox first (adelaideuni-sandbox.atlassian.net), then repeat the starred (★) items on the university's production site. Tick each item only after doing it in Jira. Record who ran it and when.
 
 Tester: ____________  Site: ____________  Date: ____________
 
 ## Installation
-- [ ] ★ Status & maintenance shows **MultiTree 0.7.3 · runtime nodejs24.x**; tree library is **Up to date**.
+- [ ] ★ Status & maintenance shows **MultiTree 0.7.4 · runtime nodejs24.x**; tree library is **Up to date**.
 - [ ] ★ The field's context configuration saves a hierarchy, and **Version history** lists the save.
 - [ ] ★ Existing work items with the field still display their paths and are editable.
 
@@ -32,11 +32,11 @@ Tester: ____________  Site: ____________  Date: ____________
 - [ ] ★ Tree Manager: edit and save a template twice; its version history shows both versions and restore works.
 - [ ] Removing a path that is in use is refused ("cannot be removed or moved").
 
-## Safeguards (0.7.3)
+## Safeguards (0.7.3, refined in 0.7.4)
 - [ ] ★ MultiTree Manager opens on **Home**; **Download backup** saves a .json file and "Last backup" updates.
 - [ ] ★ In a field's configuration, **Restore from a backup file** loads that field's copy into the draft; nothing changes until Save hierarchy.
-- [ ] ★ Removing an option and saving shows "This save hides N options…"; **Go back and review** saves nothing.
-- [ ] ★ **Help** tab: searching "missing" finds "The field will not load or edit".
+- [ ] ★ Removing an option and saving shows "This save hides N options…" in the Save bar at the bottom of the screen (visible without scrolling); **Go back and review** saves nothing.
+- [ ] ★ **Help** tab: typing "missing" filters the list as you type (no Enter needed) and finds "The field will not load or edit".
 
 ## Permissions
 - [ ] ★ A non-admin user cannot open Tree Manager data, save a field tree or read history (error "Jira administrator access required").

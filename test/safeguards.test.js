@@ -60,3 +60,12 @@ test('home backup status: none, recent and overdue',()=>{
   assert.equal(f(dashboardItems({today,backup:{state:'ok',at:'2026-07-01T00:00:00Z',fields:2,templates:1}})).status,STATUS.REVIEW);
   assert.equal(f(dashboardItems({today})).status,STATUS.UNCHECKED);
 });
+
+import { countOf } from '../src/admin-status.js';
+test('0.7.4: counts read correctly in singular and plural', () => {
+  assert.equal(countOf(1, 'field context'), '1 field context');
+  assert.equal(countOf(2, 'field context'), '2 field contexts');
+  assert.equal(countOf(0, 'template'), '0 templates');
+  const item = dashboardItems({ backup: { state: 'ok', at: new Date().toISOString(), fields: 1, templates: 1 }, integrity: { state: 'unchecked' }, library: { state: 'unchecked' }, dirty: false, environment: '', preview: false, busy: false }).find(i => i.key === 'backup');
+  assert.match(item.detail, /\(1 field context, 1 template\)/);
+});
